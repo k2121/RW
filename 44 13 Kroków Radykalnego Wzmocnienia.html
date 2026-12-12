@@ -407,7 +407,7 @@
     newBtn.textContent = 'Generowanie PDF...';
 
     try {
-      const target = document.body;
+      const target = document.querySelector('.wrap') || document.body;
       const fileName = (document.title || 'ankieta')
         .replace(/[\\/:*?"<>|]/g, '_')
         .trim() + '.pdf';
