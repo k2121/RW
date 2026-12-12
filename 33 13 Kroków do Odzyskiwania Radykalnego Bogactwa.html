@@ -670,7 +670,10 @@
           backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff'
         },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'] }
+        pagebreak: {
+          mode: ['css', 'legacy'],
+          avoid: ['.item', '.card', '.question', '.box', 'textarea', 'p', 'li', 'tr', 'h1', 'h2', 'h3']
+        }
       }).from(target).save();
     } catch (err) {
       console.error('Błąd generowania PDF:', err);
