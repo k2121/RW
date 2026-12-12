@@ -613,6 +613,7 @@
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
       }
+      window.scrollTo(0, 0);
       await html2pdf().set({
         margin: [10, 10, 10, 10],
         filename: fileName,
