@@ -428,17 +428,22 @@
         .replace(/[\\/:*?"<>|]/g, '_')
         .trim() + '.pdf';
 
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
       await html2pdf().set({
         margin: [10, 10, 10, 10],
         filename: fileName,
-        image: { type: 'jpeg', quality: 0.96 },
+        image: { type: 'jpeg', quality: 0.95 },
         html2canvas: {
-          scale: 2,
+          scale: window.innerWidth < 768 ? 1 : 1.5,
           useCORS: true,
+          scrollX: 0,
+          scrollY: 0,
           backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff'
         },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+        pagebreak: { mode: ['css', 'legacy'] }
       }).from(target).save();
     } catch (err) {
       console.error('Błąd generowania PDF:', err);
