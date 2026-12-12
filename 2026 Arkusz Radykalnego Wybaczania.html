@@ -812,7 +812,7 @@
     newBtn.disabled = true;
     newBtn.textContent = 'Generowanie PDF...';
 
-    const toHide = document.querySelectorAll('.toolbar, .privacy');
+    const toHide = document.querySelectorAll('.toolbar');
     toHide.forEach(el => { el.dataset.prevDisplay = el.style.display; el.style.display = 'none'; });
 
     try {
