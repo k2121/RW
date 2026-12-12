@@ -567,11 +567,21 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
 (function () {
-  const btn = document.getElementById('printBtn');
-  if (!btn) return;
-
-  const newBtn = btn.cloneNode(true);
-  btn.parentNode.replaceChild(newBtn, btn);
+  let btn = document.getElementById('printBtn') || document.querySelector('[onclick*="window.print"]');
+  let newBtn;
+  if (btn) {
+    newBtn = btn.cloneNode(true);
+    newBtn.removeAttribute('onclick');
+    btn.parentNode.replaceChild(newBtn, btn);
+  } else {
+    newBtn = document.createElement('button');
+    newBtn.id = 'printBtn';
+    newBtn.type = 'button';
+    newBtn.textContent = 'Drukuj / Zapisz jako PDF';
+    newBtn.style.cssText = 'display:inline-block;margin:12px auto;padding:10px 18px;border:none;border-radius:10px;background:#7C2F42;color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
+    const host = document.querySelector('.toolbar') || document.querySelector('.wrap') || document.body;
+    host.insertBefore(newBtn, host.firstChild);
+  }
 
   newBtn.addEventListener('click', async function () {
     const originalText = newBtn.textContent;
