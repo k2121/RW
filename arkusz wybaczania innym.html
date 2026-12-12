@@ -756,7 +756,7 @@
           scrollX: 0,
           scrollY: 0,
           windowHeight: target.scrollHeight,
-          backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff'
+          backgroundColor: (function(){ const b = getComputedStyle(document.body).backgroundColor; return (b && b !== 'rgba(0, 0, 0, 0)' && b !== 'transparent') ? b : (getComputedStyle(document.documentElement).backgroundColor || '#ffffff'); })()
         },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         pagebreak: {
