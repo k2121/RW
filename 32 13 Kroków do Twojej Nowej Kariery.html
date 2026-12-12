@@ -596,11 +596,8 @@
     newBtn.disabled = true;
     newBtn.textContent = 'Generowanie PDF...';
 
-    const toHide = document.querySelectorAll('.toolbar');
-    toHide.forEach(el => { el.dataset.prevDisplay = el.style.display; el.style.display = 'none'; });
-
     try {
-      const target = document.querySelector('.wrap') || document.body;
+      const target = document.body;
       const fileName = (document.title || 'ankieta')
         .replace(/[\\/:*?"<>|]/g, '_')
         .trim() + '.pdf';
@@ -631,7 +628,6 @@
       console.error('Błąd generowania PDF:', err);
       window.print();
     } finally {
-      toHide.forEach(el => { el.style.display = el.dataset.prevDisplay || ''; });
       newBtn.disabled = false;
       newBtn.textContent = originalText;
     }
