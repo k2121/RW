@@ -543,7 +543,7 @@
     newBtn.textContent = 'Drukuj / Zapisz jako PDF';
     newBtn.style.cssText = 'display:inline-block;margin:12px auto;padding:10px 18px;border:none;border-radius:10px;background:#7C2F42;color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
     const host = document.querySelector('.toolbar') || document.querySelector('.wrap') || document.body;
-    host.insertBefore(newBtn, host.firstChild);
+    host.appendChild(newBtn);
   }
 
   newBtn.addEventListener('click', async function () {
