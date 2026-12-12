@@ -587,7 +587,8 @@
   });
 })();
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 (function () {
   let btn = document.getElementById('printBtn') || document.querySelector('[onclick*="window.print"]');
@@ -606,39 +607,227 @@
     host.appendChild(newBtn);
   }
 
+  function parseRgb(str) {
+    const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/.exec(str || '');
+    if (!m) return null;
+    if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
+    return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
+  }
+
+  function collectBlocks(root) {
+    const out = [];
+    const atomicCls = ['item', 'meta-card', 'block-card', 'step-card', 'affirmation', 'privacy', 'toolbar', 'signoff', 'invocation', 'header-box', 'intro-section', 'intro-block', 'stage-head', 'quote-highlight', 'attitude-selector', 'belief-grid'];
+    function walk(node) {
+      for (const child of Array.from(node.children)) {
+        const tag = child.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') continue;
+        const cs = getComputedStyle(child);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        if (child.offsetHeight === 0 || child.offsetWidth === 0) continue;
+        const isAtomic = atomicCls.some(c => child.classList.contains(c)) || /^(H1|H2|H3|H4|P|FOOTER|HEADER|AUDIO)$/.test(tag);
+        const shouldFlatten = !isAtomic && (
+          tag === 'SECTION' ||
+          child.classList.contains('stage') ||
+          tag === 'FORM' ||
+          tag === 'MAIN' ||
+          (child.children.length > 1 && child.offsetHeight > 700)
+        );
+        if (shouldFlatten && child.children.length > 0) {
+          walk(child);
+        } else {
+          out.push(child);
+        }
+      }
+    }
+    walk(root);
+    return out;
+  }
+
   newBtn.addEventListener('click', async function () {
+    if (!window.html2canvas || !window.jspdf || !window.jspdf.jsPDF) {
+      window.print();
+      return;
+    }
+
     const originalText = newBtn.textContent;
     newBtn.disabled = true;
-    newBtn.textContent = 'Generowanie PDF...';
+    newBtn.textContent = 'Przygotowanie PDF...';
 
     try {
-      const target = document.querySelector('.wrap') || document.body;
+      const root = document.querySelector('.wrap') || document.body;
       const fileName = (document.title || 'ankieta')
         .replace(/[\\/:*?"<>|]/g, '_')
         .trim() + '.pdf';
 
       if (document.fonts && document.fonts.ready) {
-        await document.fonts.ready;
+        await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2000))]);
       }
+
+      const bgRgb = parseRgb(getComputedStyle(document.body).backgroundColor)
+        || parseRgb(getComputedStyle(document.documentElement).backgroundColor)
+        || [245, 239, 227];
+
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      const pageW = 210;
+      const pageH = 297;
+      const margin = 10;
+      const contentW = pageW - margin * 2;
+      const usableH = pageH - margin * 2;
+
+      function fillBg() {
+        pdf.setFillColor(bgRgb[0], bgRgb[1], bgRgb[2]);
+        pdf.rect(0, 0, pageW, pageH, 'F');
+      }
+      fillBg();
+
+      const blocks = collectBlocks(root);
+      const rootW = root.clientWidth || 760;
+      const scale = window.innerWidth < 768 ? 1.25 : 1.5;
+      let curY = margin;
       window.scrollTo(0, 0);
-      await html2pdf().set({
-        margin: [10, 10, 10, 10],
-        filename: fileName,
-        image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: {
-          scale: window.innerWidth < 768 ? 1 : 1.5,
-          useCORS: true,
-          scrollX: 0,
-          scrollY: 0,
-          windowHeight: target.scrollHeight,
-          backgroundColor: (function(){ const b = getComputedStyle(document.body).backgroundColor; return (b && b !== 'rgba(0, 0, 0, 0)' && b !== 'transparent') ? b : (getComputedStyle(document.documentElement).backgroundColor || '#ffffff'); })()
-        },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: {
-          mode: ['css', 'legacy'],
-          avoid: ['.item', '.card', '.question', '.box', 'textarea', 'p', 'li', 'tr', 'h1', 'h2', 'h3']
+
+      for (let i = 0; i < blocks.length; i++) {
+        const el = blocks[i];
+        newBtn.textContent = 'PDF ' + (i + 1) + '/' + blocks.length + '...';
+        await new Promise(r => setTimeout(r, 12));
+
+        const formEls = el.querySelectorAll('textarea, input');
+        formEls.forEach(fe => {
+          if (fe.tagName === 'TEXTAREA') {
+            fe.setAttribute('data-pdf-val', fe.value || '');
+          } else {
+            const t = (fe.type || 'text').toLowerCase();
+            if (t === 'radio' || t === 'checkbox') {
+              fe.setAttribute('data-pdf-checked', fe.checked ? '1' : '0');
+            } else {
+              fe.setAttribute('data-pdf-val', fe.value || '');
+            }
+          }
+        });
+        el.setAttribute('data-pdf-block', '1');
+
+        let canvas;
+        try {
+          canvas = await window.html2canvas(el, {
+            scale: scale,
+            useCORS: true,
+            backgroundColor: null,
+            logging: false,
+            scrollX: 0,
+            scrollY: 0,
+            onclone: function (clonedDoc) {
+              const target = clonedDoc.querySelector('[data-pdf-block="1"]');
+              if (!target) return;
+              const view = clonedDoc.defaultView || window;
+              const clonedBtn = target.querySelector('#printBtn');
+              if (clonedBtn) {
+                clonedBtn.textContent = originalText;
+                clonedBtn.disabled = false;
+              }
+              target.querySelectorAll('textarea').forEach(ta => {
+                const cs = view.getComputedStyle(ta);
+                const div = clonedDoc.createElement('div');
+                const val = ta.getAttribute('data-pdf-val') || '';
+                div.textContent = val || ta.placeholder || '';
+                div.style.width = cs.width;
+                div.style.minHeight = cs.minHeight;
+                div.style.padding = cs.padding;
+                div.style.border = cs.border;
+                div.style.borderRadius = cs.borderRadius;
+                div.style.background = cs.backgroundColor;
+                div.style.fontFamily = cs.fontFamily;
+                div.style.fontSize = cs.fontSize;
+                div.style.lineHeight = cs.lineHeight;
+                div.style.color = cs.color;
+                div.style.whiteSpace = 'pre-wrap';
+                div.style.wordBreak = 'break-word';
+                div.style.boxSizing = 'border-box';
+                if (!val) div.style.opacity = '0.45';
+                ta.parentNode.replaceChild(div, ta);
+              });
+              target.querySelectorAll('input').forEach(inp => {
+                const t = (inp.type || 'text').toLowerCase();
+                if (t === 'radio' || t === 'checkbox') {
+                  inp.checked = inp.getAttribute('data-pdf-checked') === '1';
+                  return;
+                }
+                const cs = view.getComputedStyle(inp);
+                const div = clonedDoc.createElement('div');
+                const val = inp.getAttribute('data-pdf-val') || '';
+                div.textContent = val || inp.placeholder || '';
+                div.style.width = cs.width;
+                div.style.padding = cs.padding;
+                div.style.borderBottom = cs.borderBottom;
+                div.style.fontFamily = cs.fontFamily;
+                div.style.fontSize = cs.fontSize;
+                div.style.color = cs.color;
+                div.style.boxSizing = 'border-box';
+                if (!val) div.style.opacity = '0.45';
+                inp.parentNode.replaceChild(div, inp);
+              });
+            }
+          });
+        } finally {
+          el.removeAttribute('data-pdf-block');
+          formEls.forEach(fe => {
+            fe.removeAttribute('data-pdf-val');
+            fe.removeAttribute('data-pdf-checked');
+          });
         }
-      }).from(target).save();
+
+        if (!canvas || canvas.width === 0 || canvas.height === 0) continue;
+
+        const elRatio = Math.min(1, (el.offsetWidth || rootW) / rootW);
+        const imgW = contentW * elRatio;
+        const imgX = margin + (contentW - imgW) / 2;
+        const imgH = (canvas.height * imgW) / canvas.width;
+
+        if (imgH <= usableH) {
+          if (curY > margin && curY + imgH > pageH - margin) {
+            pdf.addPage();
+            fillBg();
+            curY = margin;
+          }
+          pdf.addImage(canvas.toDataURL('image/png'), 'PNG', imgX, curY, imgW, imgH, undefined, 'FAST');
+          curY += imgH + 3.5;
+        } else {
+          // Slice unusually tall block cleanly across pages
+          if (curY > margin) {
+            pdf.addPage();
+            fillBg();
+            curY = margin;
+          }
+          const pxPerMm = canvas.width / imgW;
+          const slicePxH = Math.floor(usableH * pxPerMm);
+          let offsetY = 0;
+          while (offsetY < canvas.height) {
+            const h = Math.min(slicePxH, canvas.height - offsetY);
+            const sliceCanvas = document.createElement('canvas');
+            sliceCanvas.width = canvas.width;
+            sliceCanvas.height = h;
+            const ctx = sliceCanvas.getContext('2d');
+            ctx.drawImage(canvas, 0, offsetY, canvas.width, h, 0, 0, canvas.width, h);
+            const sliceMmH = h / pxPerMm;
+            pdf.addImage(sliceCanvas.toDataURL('image/png'), 'PNG', imgX, curY, imgW, sliceMmH, undefined, 'FAST');
+            sliceCanvas.width = 0;
+            sliceCanvas.height = 0;
+            offsetY += h;
+            if (offsetY < canvas.height) {
+              pdf.addPage();
+              fillBg();
+              curY = margin;
+            } else {
+              curY += sliceMmH + 3.5;
+            }
+          }
+        }
+
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+
+      pdf.save(fileName);
     } catch (err) {
       console.error('Błąd generowania PDF:', err);
       window.print();
