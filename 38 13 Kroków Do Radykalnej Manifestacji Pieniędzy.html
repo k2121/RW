@@ -347,5 +347,51 @@
   if(nameInputObj) nameInputObj.addEventListener('input', refreshTitle);
   refreshTitle();
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+(function () {
+  const btn = document.getElementById('printBtn');
+  if (!btn) return;
+
+  const newBtn = btn.cloneNode(true);
+  btn.parentNode.replaceChild(newBtn, btn);
+
+  newBtn.addEventListener('click', async function () {
+    const originalText = newBtn.textContent;
+    newBtn.disabled = true;
+    newBtn.textContent = 'Generowanie PDF...';
+
+    const toHide = document.querySelectorAll('.toolbar, .privacy');
+    toHide.forEach(el => { el.dataset.prevDisplay = el.style.display; el.style.display = 'none'; });
+
+    try {
+      const target = document.querySelector('.wrap') || document.body;
+      const fileName = (document.title || 'ankieta')
+        .replace(/[\\/:*?"<>|]/g, '_')
+        .trim() + '.pdf';
+
+      await html2pdf().set({
+        margin: [10, 10, 10, 10],
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff'
+        },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+      }).from(target).save();
+    } catch (err) {
+      console.error('Błąd generowania PDF:', err);
+      window.print();
+    } finally {
+      toHide.forEach(el => { el.style.display = el.dataset.prevDisplay || ''; });
+      newBtn.disabled = false;
+      newBtn.textContent = originalText;
+    }
+  });
+})();
+</script>
 </body>
 </html>
